@@ -4,14 +4,12 @@
 # (matches build-sidecar.sh's PYTHON_ARCH).
 #
 # Prerequisites (one-time):
-#   - Developer ID Application cert in a dedicated CI keychain. On this Mac,
-#     login keychain codesigning fails from non-interactive shells with
-#     errSecInternalComponent (errKCInteractionNotAllowed). The fix is the
-#     ci-signing.keychain-db pattern documented in myvota-ios at
-#     docs/headless-codesign-setup.md — a dedicated keychain that can be
-#     unlocked programmatically.
-#   - CI_KEYCHAIN_PASSWORD env var set to that keychain's password. Add to
-#     your ~/.zshrc:  export CI_KEYCHAIN_PASSWORD='your-password'
+#   - Developer ID Application cert in the shared ci-signing keychain. On this
+#     Mac, login keychain codesigning fails from non-interactive shells with
+#     errSecInternalComponent. This script re-runs itself under the shared
+#     helper ~/.claude/bin/with-signing-keychain, which unlocks that keychain
+#     for this run only (~/.claude/bin/SIGNING.md,
+#     "Code signing" in ~/.claude/CLAUDE.md). No password is needed here.
 #   - notarytool profile cached:
 #       xcrun notarytool store-credentials imvault-notary \
 #         --key <path-to-AuthKey.p8> --key-id <KEY_ID> --issuer <ISSUER_UUID>
@@ -26,6 +24,15 @@
 # Outputs build/imvault-<VERSION>.dmg.
 
 set -euo pipefail
+
+# Code signing: never unlock keychains here. On the build Mac (where the CI
+# keychain exists) re-run under the shared helper,
+# which unlocks ci-signing for this run, puts it first in the search list (so
+# codesign picks its Developer ID identity over the login keychain's), and
+# locks it again afterwards.
+if [[ -z "${CI_SIGNING_ACTIVE:-}" && -f "$HOME/Library/Keychains/ci-signing.keychain-db" ]]; then
+    exec "$HOME/.claude/bin/with-signing-keychain" "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$@"
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -60,28 +67,6 @@ fi
 if ! command -v xcodegen >/dev/null 2>&1; then
     echo "[release] ERROR: xcodegen not installed. brew install xcodegen" >&2
     exit 1
-fi
-
-# --- Unlock CI keychain -------------------------------------------------------
-# Local keychain policy on this Mac requires an unlocked dedicated keychain
-# for code signing — login keychain falls back to user-interaction prompts
-# that can't show in non-interactive shells. See header comment.
-CI_KEYCHAIN="${CI_KEYCHAIN:-$HOME/Library/Keychains/ci-signing.keychain-db}"
-if [ -f "$CI_KEYCHAIN" ]; then
-    if [ -z "${CI_KEYCHAIN_PASSWORD:-}" ]; then
-        echo "[release] ERROR: $(basename "$CI_KEYCHAIN") found but CI_KEYCHAIN_PASSWORD env var not set." >&2
-        echo "  Add to ~/.zshrc:  export CI_KEYCHAIN_PASSWORD='your-password'" >&2
-        exit 1
-    fi
-    echo "[release] unlocking $(basename "$CI_KEYCHAIN")..."
-    security unlock-keychain -p "$CI_KEYCHAIN_PASSWORD" "$CI_KEYCHAIN"
-    # Ensure ci-signing is first in the user search list so codesign finds the
-    # CI-keychain version of the Developer ID identity (login keychain has
-    # restrictive ACLs from Xcode-driven cert creation).
-    security list-keychains -d user -s \
-        "$CI_KEYCHAIN" \
-        $(security list-keychains -d user | tr -d '"' | grep -v "$(basename "$CI_KEYCHAIN")") \
-        >/dev/null
 fi
 
 # --- Generate Xcode project ---------------------------------------------------
