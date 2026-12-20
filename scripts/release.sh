@@ -25,12 +25,13 @@
 
 set -euo pipefail
 
-# Code signing: never unlock keychains here. Re-run under the shared helper,
+# Code signing: never unlock keychains here. On the build Mac (where the CI
+# keychain exists) re-run under the shared helper,
 # which unlocks ci-signing for this run, puts it first in the search list (so
 # codesign picks its Developer ID identity over the login keychain's), and
 # locks it again afterwards.
-if [[ -z "${CI_SIGNING_ACTIVE:-}" ]]; then
-    exec "$HOME/.claude/bin/with-signing-keychain" "$0" "$@"
+if [[ -z "${CI_SIGNING_ACTIVE:-}" && -f "$HOME/Library/Keychains/ci-signing.keychain-db" ]]; then
+    exec "$HOME/.claude/bin/with-signing-keychain" "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$@"
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
