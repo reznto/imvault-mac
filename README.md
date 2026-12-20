@@ -137,37 +137,7 @@ Pinned versions (edit in `scripts/build-sidecar.sh`):
 
 **1. Developer ID Application cert.** Create one in Xcode → Settings → Accounts → Manage Certificates → `+`. If `+` doesn't show "Developer ID Application", create it at [developer.apple.com](https://developer.apple.com/account/resources/certificates/list) and let Xcode pick it up.
 
-**2. Dedicated CI keychain for code signing.** On a typical macOS install, the login keychain rejects codesign calls from non-interactive shells with `errSecInternalComponent` (the partition-list integrity check requires interactive context, which scripts don't have). Standard workaround is a dedicated keychain that can be unlocked programmatically:
-
-```bash
-# Create the keychain (one-time)
-security create-keychain -p "$CI_KEYCHAIN_PASSWORD" ~/Library/Keychains/ci-signing.keychain-db
-
-# Export your Developer ID Application identity from the login keychain
-# as a .p12 (Keychain Access → right-click identity → Export… → set a
-# password — use $P12_PASSWORD below as a stand-in)
-
-# Import into the CI keychain, marking codesign as an allowed app
-security unlock-keychain -p "$CI_KEYCHAIN_PASSWORD" ~/Library/Keychains/ci-signing.keychain-db
-security import ~/dev-id.p12 \
-    -k ~/Library/Keychains/ci-signing.keychain-db \
-    -P "$P12_PASSWORD" \
-    -T /usr/bin/codesign -T /usr/bin/security
-
-# Set the partition list so Apple-signed tools can use the private key
-# without an interactive prompt
-security set-key-partition-list -S apple-tool:,apple: -s \
-    -k "$CI_KEYCHAIN_PASSWORD" \
-    ~/Library/Keychains/ci-signing.keychain-db
-
-# Add to user search list (only if not already present)
-security list-keychains -d user -s \
-    ~/Library/Keychains/ci-signing.keychain-db \
-    $(security list-keychains -d user | tr -d '"')
-
-# Persist the unlock password as an env var (release.sh expects it)
-echo 'export CI_KEYCHAIN_PASSWORD="…"' >> ~/.zshrc
-```
+**2. Shared CI signing keychain.** On this Mac the login keychain rejects codesign calls from non-interactive shells with `errSecInternalComponent`, so the Developer ID identity lives in the shared `~/Library/Keychains/ci-signing.keychain-db`. `release.sh` re-runs itself under `~/.claude/bin/with-signing-keychain`, which unlocks that keychain for the run and locks it afterwards. Its password lives only in `~/.config/ci-secrets/`. Setup, certificate import and rotation are in myvota-ios `docs/headless-codesign-setup.md`. Never put the password in a repo, a shell profile or an env var.
 
 **3. Notarytool credentials.** Cache an App Store Connect API key:
 
@@ -183,8 +153,6 @@ Issuer/Key IDs come from App Store Connect → Users and Access → Integrations
 ### Cutting a release
 
 ```bash
-export CI_KEYCHAIN_PASSWORD='...'
-
 ./scripts/release.sh                  # build → sign → notarize → staple → DMG
 ./scripts/release.sh --skip-notarize  # same minus Apple submission; useful while iterating
 ```
