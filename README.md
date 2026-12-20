@@ -137,7 +137,7 @@ Pinned versions (edit in `scripts/build-sidecar.sh`):
 
 **1. Developer ID Application cert.** Create one in Xcode → Settings → Accounts → Manage Certificates → `+`. If `+` doesn't show "Developer ID Application", create it at [developer.apple.com](https://developer.apple.com/account/resources/certificates/list) and let Xcode pick it up.
 
-**2. Shared CI signing keychain.** On this Mac the login keychain rejects codesign calls from non-interactive shells with `errSecInternalComponent`, so the Developer ID identity lives in the shared `~/Library/Keychains/ci-signing.keychain-db`. `release.sh` re-runs itself under `~/.claude/bin/with-signing-keychain`, which unlocks that keychain for the run and locks it afterwards. Its password lives only in `~/.config/ci-secrets/`. Setup, certificate import and rotation are in myvota-ios `docs/headless-codesign-setup.md`. Never put the password in a repo, a shell profile or an env var.
+**2. Shared CI signing keychain.** On this Mac the login keychain rejects codesign calls from non-interactive shells with `errSecInternalComponent`, so the Developer ID identity lives in the shared `~/Library/Keychains/ci-signing.keychain-db`. `release.sh` re-runs itself under `~/.claude/bin/with-signing-keychain`, which unlocks that keychain for the run and locks it afterwards. Its password lives only in `~/.config/ci-secrets/`. Setup, certificate import and rotation: `~/.claude/bin/SIGNING.md` on the build Mac. Never put the password in a repo, a shell profile or an env var.
 
 **3. Notarytool credentials.** Cache an App Store Connect API key:
 

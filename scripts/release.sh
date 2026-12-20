@@ -8,7 +8,7 @@
 #     Mac, login keychain codesigning fails from non-interactive shells with
 #     errSecInternalComponent. This script re-runs itself under the shared
 #     helper ~/.claude/bin/with-signing-keychain, which unlocks that keychain
-#     for this run only (myvota-ios docs/headless-codesign-setup.md,
+#     for this run only (~/.claude/bin/SIGNING.md,
 #     "Code signing" in ~/.claude/CLAUDE.md). No password is needed here.
 #   - notarytool profile cached:
 #       xcrun notarytool store-credentials imvault-notary \
